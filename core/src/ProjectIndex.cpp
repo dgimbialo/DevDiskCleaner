@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cstring>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <set>
@@ -13,6 +15,7 @@
 
 #include "ddc/Discovery.h"
 #include "ddc/Fs.h"
+#include "ddc/Json.h"
 #include "ddc/Text.h"
 
 namespace ddc {
@@ -59,6 +62,174 @@ std::wstring LookupQtVsToolsInstall(const std::wstring& name) {
     return result;
 }
 
+// ---- PlatformIO: which installed packages a project's platform pulls in ----
+//
+// platformio.ini names only the platform ("atmelavr") and the framework ("arduino"). The platform's own
+// platform.json lists its packages (toolchain, framework per framework name, uploaders, debuggers) with the
+// version each one needs; ~/.platformio/packages holds them as "name" or "name@version" folders.
+
+std::wstring EnvVar(const wchar_t* name) {
+    wchar_t buf[1024];
+    DWORD n = GetEnvironmentVariableW(name, buf, static_cast<DWORD>(std::size(buf)));
+    return (n > 0 && n < std::size(buf)) ? std::wstring(buf, n) : std::wstring();
+}
+
+std::wstring PioCoreDir() {
+    std::wstring dir = EnvVar(L"PLATFORMIO_CORE_DIR");
+    if (dir.empty()) dir = EnvVar(L"USERPROFILE") + L"\\.platformio";
+    return dir;
+}
+
+std::vector<long long> VersionNumbers(std::string_view v) {
+    std::vector<long long> out;
+    size_t i = 0;
+    while (i < v.size() && out.size() < 4) {
+        if (!std::isdigit(static_cast<unsigned char>(v[i]))) break;
+        long long n = 0;
+        while (i < v.size() && std::isdigit(static_cast<unsigned char>(v[i]))) n = n * 10 + (v[i++] - '0');
+        out.push_back(n);
+        if (i < v.size() && v[i] == '.') ++i;
+        else break;
+    }
+    return out;
+}
+
+// Semantic-version requirement as PlatformIO writes it: "~1.70300.0", "^3.2.0", "1.2.3", ">=2.0".
+// Anything else (a URL, a range with spaces, "*") is taken as "any version": better kept than lost.
+bool VersionSatisfies(std::string spec, const std::string& version) {
+    while (!spec.empty() && spec.front() == ' ') spec.erase(0, 1);
+    while (!spec.empty() && spec.back() == ' ') spec.pop_back();
+    if (spec.empty() || spec == "*" || spec.find("://") != std::string::npos || spec.find(' ') != std::string::npos ||
+        spec.find('<') != std::string::npos || spec.find('/') != std::string::npos)
+        return true;
+    std::string op;
+    if (spec.rfind(">=", 0) == 0) op = ">=";
+    else if (spec[0] == '~' || spec[0] == '^' || spec[0] == '=' || spec[0] == '>') op = spec.substr(0, 1);
+    auto want = VersionNumbers(std::string_view(spec).substr(op.size()));
+    auto have = VersionNumbers(version);
+    if (want.empty() || have.empty()) return true;
+    auto at = [](const std::vector<long long>& v, size_t i) { return i < v.size() ? v[i] : 0; };
+    int cmp = 0;
+    for (size_t i = 0; i < 3 && cmp == 0; ++i) cmp = at(have, i) < at(want, i) ? -1 : (at(have, i) > at(want, i) ? 1 : 0);
+    if (op == ">=") return cmp >= 0;
+    if (op == ">") return cmp > 0;
+    if (op == "~") return cmp >= 0 && at(have, 0) == at(want, 0) && (want.size() < 2 || at(have, 1) == at(want, 1));
+    if (op == "^") {
+        if (at(have, 0) != at(want, 0)) return false;
+        if (at(want, 0) == 0 && at(have, 1) != at(want, 1)) return false;
+        return cmp >= 0;
+    }
+    for (size_t i = 0; i < want.size(); ++i)  // exact: every part that is written must match
+        if (at(have, i) != want[i]) return false;
+    return true;
+}
+
+struct PioPackageSpec {
+    std::wstring name, type;  // lowercase
+    std::string version;      // requirement from platform.json
+};
+
+struct PioPlatform {
+    std::wstring dir;
+    std::map<std::wstring, std::wstring> frameworkPackage;  // "arduino" -> "framework-arduino-avr"
+    std::vector<PioPackageSpec> packages;
+};
+
+class PioInstall {
+public:
+    static PioInstall& Get() {
+        static PioInstall instance;
+        return instance;
+    }
+
+    // Installed folders of a package that satisfy the requirement; all of them when none does
+    // (a requirement this code reads wrongly must not make a needed toolchain look unused).
+    std::vector<std::wstring> PackageDirs(const std::wstring& name, const std::string& spec) {
+        std::lock_guard<std::mutex> lock(mu_);
+        LoadPackages();
+        auto it = packages_.find(ToLower(name));
+        if (it == packages_.end()) return {};
+        std::vector<std::wstring> match, all;
+        for (const auto& [dir, version] : it->second) {
+            all.push_back(dir);
+            if (VersionSatisfies(spec, version)) match.push_back(dir);
+        }
+        return match.empty() ? all : match;
+    }
+
+    // The installed platform "name" (or "name@version"), or nullptr.
+    const PioPlatform* Platform(const std::wstring& name) {
+        std::lock_guard<std::mutex> lock(mu_);
+        auto key = ToLower(name);
+        auto it = platforms_.find(key);
+        if (it == platforms_.end()) it = platforms_.emplace(key, LoadPlatform(key)).first;
+        return it->second.dir.empty() ? nullptr : &it->second;
+    }
+
+    // Read the disk again on the next scan (packages may have been removed or installed since).
+    void Reset() {
+        std::lock_guard<std::mutex> lock(mu_);
+        loaded_ = false;
+        packages_.clear();
+        platforms_.clear();
+    }
+
+private:
+    void LoadPackages() {
+        if (loaded_) return;
+        loaded_ = true;
+        std::wstring base = PioCoreDir() + L"\\packages";
+        ListDir(base, [&](const DirEntry& e) {
+            if (!e.isDir || e.name.empty() || e.name[0] == L'.') return;
+            std::wstring dir = base + L"\\" + e.name;
+            size_t at = e.name.find(L'@');
+            std::wstring name = ToLower(e.name.substr(0, at));
+            std::string version = at == std::wstring::npos ? std::string() : WideToUtf8(e.name.substr(at + 1));
+            std::string text;
+            if (ReadFileText(dir + L"\\package.json", text, 1u << 20)) {
+                try {
+                    auto v = json::Value::parse(text);
+                    if (v["version"].isString()) version = v["version"].asString();
+                } catch (...) {
+                }
+            }
+            packages_[name].push_back({dir, version});
+        });
+    }
+
+    PioPlatform LoadPlatform(const std::wstring& name) {
+        PioPlatform p;
+        std::wstring base = PioCoreDir() + L"\\platforms";
+        std::wstring dir = base + L"\\" + name;
+        if (!IsDirectory(dir)) {
+            dir.clear();
+            ListDir(base, [&](const DirEntry& e) {
+                if (e.isDir && dir.empty() && ToLower(e.name).rfind(name + L"@", 0) == 0) dir = base + L"\\" + e.name;
+            });
+        }
+        std::string text;
+        if (dir.empty() || !ReadFileText(dir + L"\\platform.json", text, 4u << 20)) return p;
+        try {
+            auto v = json::Value::parse(text);
+            for (const auto& [fw, info] : v["frameworks"].members())
+                if (info["package"].isString())
+                    p.frameworkPackage[ToLower(Utf8ToWide(fw))] = ToLower(Utf8ToWide(info["package"].asString()));
+            for (const auto& [pkg, info] : v["packages"].members())
+                p.packages.push_back({ToLower(Utf8ToWide(pkg)), ToLower(Utf8ToWide(info["type"].asString())),
+                                      info["version"].asString()});
+        } catch (...) {
+            return p;
+        }
+        p.dir = dir;
+        return p;
+    }
+
+    std::mutex mu_;
+    bool loaded_ = false;
+    std::map<std::wstring, std::vector<std::pair<std::wstring, std::string>>> packages_;
+    std::map<std::wstring, PioPlatform> platforms_;
+};
+
 class ProjectScanner {
 public:
     ProjectScanner(size_t projectIndex, const std::wstring& projectPath, const Settings& settings,
@@ -103,6 +274,12 @@ private:
         if (EndsWithI(lowerName, L".vcxproj") || EndsWithI(lowerName, L".props")) return ParseVcxproj(full);
         if (EndsWithI(lowerName, L".ioc")) return ParseIoc(full);
         if (lowerName == L"platformio.ini") return ParsePlatformIo(full);
+        if (lowerName == L"sketch.yaml" || (lowerName == L"arduino.json" && ToLower(LeafName(dir)) == L".vscode"))
+            return ParseArduinoBoard(full);
+        // Hand-written makefiles name the compiler and SDK folders directly (XC16, MPLAB IPE, packs...).
+        if (lowerName == L"makefile" || lowerName == L"gnumakefile" || EndsWithI(lowerName, L".mk") ||
+            EndsWithI(lowerName, L".mak"))
+            return ParseGeneric(full, false);
         if (lowerName == L"configurations.xml" && ToLower(LeafName(dir)) == L"nbproject") return ParseMplab(full);
         if (EndsWithI(lowerName, L".pro") || EndsWithI(lowerName, L".pri")) return ParseGeneric(full, false);
         if (lowerName == L".cproject") return ParseCProject(full);
@@ -305,27 +482,129 @@ private:
         AddToken(L"stm32fw:" + token, value, L"FirmwarePackage", file);
     }
 
+    // "owner/name @ ~1.2.3" or "name@1.2" or "name @ https://..." -> lowercase name and the requirement.
+    static std::pair<std::wstring, std::string> SplitPioPackage(std::wstring item) {
+        item = Trim(item);
+        std::string spec;
+        size_t at = item.find(L'@');
+        if (at != std::wstring::npos) {
+            spec = WideToUtf8(Trim(item.substr(at + 1)));
+            item = Trim(item.substr(0, at));
+        }
+        if (item.find(L"://") != std::wstring::npos) return {};  // a bare URL: the name is unknown
+        size_t slash = item.find_last_of(L"/\\");
+        if (slash != std::wstring::npos) item = item.substr(slash + 1);
+        return {ToLower(item), spec};
+    }
+
     void ParsePlatformIo(const std::wstring& file) {
         std::string text;
         if (!ReadFileText(file, text)) return;
+        // Every [env] together: a package one environment needs is needed.
+        std::set<std::wstring> platforms, frameworks;
+        std::vector<std::wstring> extraPackages;
+        std::wstring key;
         size_t start = 0;
         while (start < text.size()) {
             size_t end = text.find('\n', start);
             if (end == std::string::npos) end = text.size();
-            std::wstring line = Trim(Utf8ToWide(text.substr(start, end - start)));
+            std::wstring raw = Utf8ToWide(text.substr(start, end - start));
             start = end + 1;
-            if (line.rfind(L"platform", 0) != 0) continue;
-            size_t eq = line.find(L'=');
-            if (eq == std::wstring::npos || Trim(line.substr(0, eq)) != L"platform") continue;
-            std::wstring value = Trim(line.substr(eq + 1));
-            size_t semi = value.find(L';');
+            std::wstring line = Trim(raw);
+            if (line.empty() || line[0] == L';' || line[0] == L'#') continue;
+            if (line[0] == L'[') {
+                key.clear();
+                continue;
+            }
+            std::wstring value;
+            bool continuation = !raw.empty() && (raw[0] == L' ' || raw[0] == L'\t') && !key.empty();
+            if (continuation) {
+                value = line;
+            } else {
+                size_t eq = line.find(L'=');
+                if (eq == std::wstring::npos) {
+                    key.clear();
+                    continue;
+                }
+                key = ToLower(Trim(line.substr(0, eq)));
+                value = Trim(line.substr(eq + 1));
+            }
+            size_t semi = value.find(L" ;");
             if (semi != std::wstring::npos) value = Trim(value.substr(0, semi));
-            std::wstring name = ToLower(LeafName(value));
-            if (name.size() > 4 && name.compare(name.size() - 4, 4, L".git") == 0) name.resize(name.size() - 4);
-            if (name.rfind(L"platform-", 0) == 0) name.erase(0, 9);
-            size_t at = name.find(L'@');
-            if (at != std::wstring::npos) name.resize(at);
-            AddToken(L"pio:" + name, value, L"platform", file);
+            if (value.empty()) continue;
+            if (key == L"platform") {
+                AddPioPlatformToken(value, file, platforms);
+            } else if (key == L"framework") {
+                for (auto& fw : Split(value, L',')) {
+                    fw = ToLower(Trim(fw));
+                    if (!fw.empty()) frameworks.insert(fw);
+                }
+            } else if (key == L"platform_packages") {
+                for (auto& item : Split(value, L',')) extraPackages.push_back(item);
+            }
+        }
+
+        auto& pio = PioInstall::Get();
+        auto addPackage = [&](const std::wstring& name, const std::string& spec, const std::wstring& why) {
+            for (const auto& dir : pio.PackageDirs(name, spec)) AddPath(WideToUtf8(dir), why, file);
+        };
+        for (const auto& name : platforms) {
+            const PioPlatform* p = pio.Platform(name);
+            if (!p) continue;
+            AddPath(WideToUtf8(p->dir), L"PlatformIO: платформа " + name, file);
+            std::set<std::wstring> wantedFrameworks;
+            for (const auto& fw : frameworks) {
+                auto it = p->frameworkPackage.find(fw);
+                if (it != p->frameworkPackage.end()) wantedFrameworks.insert(it->second);
+            }
+            for (const auto& pkg : p->packages) {
+                // Frameworks only for the frameworks the project uses; toolchains, uploaders and debuggers always.
+                if (pkg.type == L"framework" && !wantedFrameworks.count(pkg.name)) continue;
+                addPackage(pkg.name, pkg.version, L"PlatformIO: пакет платформи " + name);
+            }
+        }
+        for (const auto& item : extraPackages) {
+            auto [name, spec] = SplitPioPackage(item);
+            if (!name.empty()) addPackage(name, spec, L"platform_packages");
+        }
+        // PlatformIO's own build tools, needed by every build.
+        if (!platforms.empty())
+            for (const wchar_t* core : {L"tool-scons", L"contrib-pysite"}) addPackage(core, "", L"PlatformIO: збірка");
+    }
+
+    void AddPioPlatformToken(const std::wstring& value, const std::wstring& file, std::set<std::wstring>& platforms) {
+        std::wstring name = ToLower(LeafName(value));
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, L".git") == 0) name.resize(name.size() - 4);
+        if (name.rfind(L"platform-", 0) == 0) name.erase(0, 9);
+        size_t at = name.find(L'@');
+        if (at != std::wstring::npos) name.resize(at);
+        name = Trim(name);
+        if (name.empty()) return;
+        AddToken(L"pio:" + name, value, L"platform", file);
+        platforms.insert(name);
+    }
+
+    // Arduino CLI sketch.yaml ("default_fqbn: vendor:arch:board") or the VS Code Arduino extension's
+    // .vscode/arduino.json ("board": "vendor:arch:board"): the vendor's folder in Arduino15\packages.
+    void ParseArduinoBoard(const std::wstring& file) {
+        std::string text;
+        if (!ReadFileText(file, text)) return;
+        std::wstring packages = EnvVar(L"LOCALAPPDATA") + L"\\Arduino15\\packages";
+        for (const char* key : {"fqbn", "\"board\""}) {
+            size_t pos = 0;
+            while ((pos = text.find(key, pos)) != std::string::npos) {
+                pos += strlen(key);
+                size_t colon = text.find(':', pos);
+                if (colon == std::string::npos || colon - pos > 4) continue;
+                size_t b = text.find_first_not_of(" \t\"", colon + 1);
+                if (b == std::string::npos) break;
+                size_t e = text.find_first_of("\"\r\n ,}", b);
+                std::string fqbn = text.substr(b, (e == std::string::npos ? text.size() : e) - b);
+                size_t sep = fqbn.find(':');
+                if (sep == std::string::npos || sep == 0) continue;
+                std::wstring vendor = Utf8ToWide(fqbn.substr(0, sep));
+                AddPath(WideToUtf8(packages + L"\\" + vendor), L"плата Arduino " + Utf8ToWide(fqbn), file);
+            }
         }
     }
 
@@ -374,6 +653,7 @@ private:
 void BuildProjectIndex(const Settings& settings, std::vector<ProjectInfo>& projects, std::vector<Reference>& refs,
                        std::vector<std::wstring>& warnings, const std::atomic<bool>& cancel,
                        const IndexProgress& progress) {
+    PioInstall::Get().Reset();
     if (settings.projectRoots.empty())
         warnings.push_back(L"Папки проєктів не вибрано, тому програма не знає, що потрібно твоїм проєктам.");
 

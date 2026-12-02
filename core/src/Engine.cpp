@@ -49,6 +49,7 @@ Finding FromRule(const Rule& rule) {
     f.risk = rule.risk;
     f.admin = rule.admin;
     f.minAgeHours = rule.minAgeHours;
+    f.keepIfUsed = rule.keepIfUsed;
     f.action = rule.action;
     f.tokens = rule.tokens;
     f.exclude = rule.exclude;
@@ -144,13 +145,16 @@ void Analyze(ScanResult& r) {
     for (size_t i = 0; i < r.findings.size(); ++i) {
         Finding& f = r.findings[i];
         auto addNote = [&](const std::wstring& n) { f.note += (f.note.empty() ? L"" : L" ") + n; };
-        bool regenerable = f.baseRisk == Risk::Safe || f.baseRisk == Risk::PackageCache;
+        bool regenerable = (f.baseRisk == Risk::Safe || f.baseRisk == Risk::PackageCache) && !f.keepIfUsed;
         if (f.baseRisk == Risk::Forbidden) f.risk = Risk::Forbidden;
         else if (f.newestOfTool || (!f.usedBy.empty() && !regenerable)) f.risk = Risk::Used;
         else f.risk = f.baseRisk;
         // A cache that a project points into is still a cache: it comes back, the build just has to fetch it.
         if (regenerable && !f.usedBy.empty() && !f.newestOfTool)
             addNote(L"Проєкти посилаються сюди: після очищення інструмент скачає або збере це знову, можливо треба буде переконфігурувати проєкт.");
+        if (f.keepIfUsed && !f.usedBy.empty())
+            addNote(L"Потрібно проєктам: після видалення збірка скачає це знову, але лише з Інтернетом, і саме "
+                    L"цієї версії вже може не бути.");
         if (f.usedBy.empty() && !f.usedByArchived.empty()) addNote(L"Потрібно лише архівним проєктам.");
         if (f.newestOfTool) addNote(L"Найновіша версія: нею користується сама програма.");
         if (f.accessDenied) addNote(L"До частини файлів немає доступу (потрібні права адміністратора), розмір може бути більшим.");

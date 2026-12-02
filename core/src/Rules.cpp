@@ -56,6 +56,7 @@ bool LoadRules(const std::wstring& file, std::vector<Rule>& out, std::wstring& e
         rule.dynamic = W(r["dynamic"]);
         rule.each = r["each"].asBool(true);
         rule.keepNewest = r["keepNewest"].asBool(false);
+    rule.keepIfUsed = r["keepIfUsed"].asBool(false);
         rule.admin = r["admin"].asBool(false);
         rule.minAgeHours = static_cast<int>(r["minAgeHours"].asNumber(0));
         std::wstring kind = W(r["type"]);

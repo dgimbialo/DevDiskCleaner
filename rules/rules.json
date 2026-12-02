@@ -643,7 +643,8 @@
       "risk": "packageCache",
       "action": "delete",
       "type": "dir",
-      "description": "Ядра та тулчейни плат Arduino IDE. Ставляться знову через Boards Manager."
+      "keepIfUsed": true,
+      "description": "Ядра та тулчейни плат Arduino IDE. Ставляться знову через Boards Manager. Плату проєкту видно лише з sketch.yaml (Arduino CLI) або .vscode\\arduino.json; скетчі Arduino IDE плату не записують, тому перед видаленням згадай, для яких плат ти збираєш."
     },
     {
       "id": "platformio-cache",
@@ -668,6 +669,7 @@
       "action": "delete",
       "type": "dir",
       "tokenTemplate": "pio:{bareName}",
+      "keepIfUsed": true,
       "description": "Платформа PlatformIO. Проєкти вказують її в platformio.ini."
     },
     {
@@ -680,7 +682,8 @@
       "risk": "packageCache",
       "action": "delete",
       "type": "dir",
-      "description": "Тулчейн або фреймворк PlatformIO. Скачається знову при збірці проєкту, якому він потрібен."
+      "keepIfUsed": true,
+      "description": "Тулчейн, фреймворк або інструмент PlatformIO. Кому він потрібен, програма бачить так: platformio.ini проєкту називає платформу і фреймворк, а platform.json цієї платформи перелічує її пакети з потрібними версіями. Скачається знову при збірці проєкту, якому він потрібен (з Інтернетом)."
     },
     {
       "id": "espressif-dist",

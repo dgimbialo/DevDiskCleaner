@@ -55,6 +55,9 @@ struct Rule {
     Kind kind = Kind::Any;
     bool each = true;        // every match is its own finding (false: one finding for all)
     bool keepNewest = false; // the newest match is in use by the tool itself
+    // An installed toolchain / board package kept in a download folder (PlatformIO, Arduino):
+    // it comes back by itself, but a project that needs it is marked "used", not "package cache".
+    bool keepIfUsed = false;
     bool admin = false;      // removing needs administrator rights
     int minAgeHours = 0;     // only files older than this are removed (temp folders of running programs)
 };
@@ -91,6 +94,7 @@ struct Finding {
     bool admin = false;
     int minAgeHours = 0;
     bool newestOfTool = false;  // kept because the tool itself uses the newest version
+    bool keepIfUsed = false;    // from the rule: red, not yellow, when a project needs it
     bool accessDenied = false;
     uint64_t bytes = 0;
     uint64_t files = 0;
