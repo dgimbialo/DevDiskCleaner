@@ -1,0 +1,838 @@
+{
+  "version": 1,
+  "comment": "Правила DevDiskCleaner. risk: safe | packageCache | unused | used | forbidden. paths: змінні %ENV% і * ? у будь-якому сегменті. each=false: усі збіги в одній знахідці. tokenTemplate: {name} {bareName} {parent}. keepNewest: найновіша версія належить самій програмі.",
+  "rules": [
+    {
+      "id": "temp-user",
+      "category": "Тимчасові файли",
+      "name": "Temp користувача",
+      "paths": [
+        "%LOCALAPPDATA%\\Temp"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "minAgeHours": 24,
+      "type": "dir",
+      "description": "Тимчасові файли програм та інсталяторів.",
+      "hint": "Видаляти лише старі файли; ті, що зараз відкриті, пропускаються."
+    },
+    {
+      "id": "temp-windows",
+      "category": "Тимчасові файли",
+      "name": "Temp Windows",
+      "paths": [
+        "C:\\Windows\\Temp"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "minAgeHours": 24,
+      "type": "dir",
+      "admin": true,
+      "description": "Тимчасові файли системних служб та інсталяторів."
+    },
+    {
+      "id": "crash-dumps",
+      "category": "Тимчасові файли",
+      "name": "Дампи падінь програм",
+      "paths": [
+        "%LOCALAPPDATA%\\CrashDumps",
+        "C:\\Windows\\Minidump",
+        "C:\\Windows\\MEMORY.DMP"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "description": "Дампи пам'яті після падінь програм. Потрібні лише для налагодження цих падінь."
+    },
+    {
+      "id": "wer",
+      "category": "Тимчасові файли",
+      "name": "Звіти про помилки Windows",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER",
+        "C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportArchive",
+        "C:\\ProgramData\\Microsoft\\Windows\\WER\\ReportQueue"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Звіти Windows Error Reporting, які вже відправлені або не потрібні."
+    },
+    {
+      "id": "d3dscache",
+      "category": "Кеш",
+      "name": "Кеш шейдерів DirectX",
+      "paths": [
+        "%LOCALAPPDATA%\\D3DSCache",
+        "%LOCALAPPDATA%\\NVIDIA\\DXCache",
+        "%LOCALAPPDATA%\\NVIDIA\\GLCache",
+        "%LOCALAPPDATA%\\AMD\\DxCache"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Скомпільовані шейдери. Перебудовуються автоматично."
+    },
+    {
+      "id": "inetcache",
+      "category": "Кеш",
+      "name": "Кеш Інтернету Windows",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Windows\\INetCache"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Кеш WinINet (старий IE, частина програм)."
+    },
+    {
+      "id": "win-update-download",
+      "category": "Windows",
+      "name": "Завантаження Windows Update",
+      "paths": [
+        "C:\\Windows\\SoftwareDistribution\\Download"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "admin": true,
+      "description": "Файли оновлень, які вже встановлені або будуть скачані знову.",
+      "hint": "Зупинити службу wuauserv, очистити папку, запустити службу."
+    },
+    {
+      "id": "delivery-optimization",
+      "category": "Windows",
+      "name": "Кеш Delivery Optimization",
+      "paths": [
+        "C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "admin": true,
+      "description": "Кеш роздачі оновлень іншим комп'ютерам.",
+      "hint": "Параметри > Windows Update > Додаткові параметри > Оптимізація доставки, або Disk Cleanup."
+    },
+    {
+      "id": "windows-installer",
+      "category": "Windows",
+      "name": "Кеш Windows Installer",
+      "paths": [
+        "C:\\Windows\\Installer"
+      ],
+      "risk": "forbidden",
+      "action": "manual",
+      "type": "dir",
+      "description": "Копії .msi/.msp, потрібні для видалення та виправлення встановлених програм. Видалення вручну ламає деінсталяцію.",
+      "owner": "Windows Installer"
+    },
+    {
+      "id": "package-cache",
+      "category": "Windows",
+      "name": "Package Cache інсталяторів",
+      "paths": [
+        "C:\\ProgramData\\Package Cache"
+      ],
+      "risk": "forbidden",
+      "action": "manual",
+      "type": "dir",
+      "description": "Кеш інсталяторів Burn/WiX (VC++ Redistributable, SDK, VS). Потрібен для видалення та виправлення програм.",
+      "owner": "інсталятори програм"
+    },
+    {
+      "id": "hiberfil",
+      "category": "Windows",
+      "name": "Файл гібернації hiberfil.sys",
+      "paths": [
+        "C:\\hiberfil.sys"
+      ],
+      "risk": "unused",
+      "action": "hibernateOff",
+      "type": "file",
+      "admin": true,
+      "description": "Знімок пам'яті для гібернації та швидкого запуску Windows.",
+      "hint": "powercfg -h off (вимикає гібернацію і швидкий запуск) або powercfg -h -type reduced (лише швидкий запуск, файл менший).",
+      "owner": "Windows (гібернація, швидкий запуск)"
+    },
+    {
+      "id": "pagefile",
+      "category": "Windows",
+      "name": "Файл підкачки pagefile.sys",
+      "paths": [
+        "C:\\pagefile.sys"
+      ],
+      "risk": "forbidden",
+      "action": "manual",
+      "type": "file",
+      "admin": true,
+      "description": "Віртуальна пам'ять. Не видаляється, але її можна перенести на D або зменшити.",
+      "hint": "Система > Додаткові параметри > Швидкодія > Віртуальна пам'ять: перенести на D.",
+      "owner": "Windows (віртуальна пам'ять)"
+    },
+    {
+      "id": "recycle-bin",
+      "category": "Windows",
+      "name": "Корзина диска C",
+      "paths": [
+        "C:\\$Recycle.Bin"
+      ],
+      "risk": "safe",
+      "action": "recycleBin",
+      "type": "dir",
+      "description": "Уже видалені файли. Розмір може бути неповним без прав адміністратора."
+    },
+    {
+      "id": "vs-installer-cache",
+      "category": "Visual Studio",
+      "name": "Кеш інсталятора Visual Studio",
+      "paths": [
+        "C:\\ProgramData\\Microsoft\\VisualStudio\\Packages"
+      ],
+      "exclude": [
+        "_instances",
+        "_bootstrapper"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "admin": true,
+      "description": "Скачані пакети інсталятора VS. Потрібні лише для змін і виправлення VS без Інтернету.",
+      "hint": "Visual Studio Installer > Змінити > Розташування встановлення > зняти 'Зберігати кеш завантаження після встановлення'. Папку _Instances не чіпати.",
+      "owner": "інсталятор VS (лише для змін без Інтернету)"
+    },
+    {
+      "id": "vs-instances",
+      "category": "Visual Studio",
+      "name": "Visual Studio",
+      "dynamic": "vsInstances",
+      "risk": "unused",
+      "action": "vsInstaller",
+      "description": "Встановлена Visual Studio. Потрібна, якщо проєкт генерується під неї (CMake generator) або збирається тулсетом, який є лише в ній.",
+      "hint": "Видаляти тільки через Visual Studio Installer."
+    },
+    {
+      "id": "msvc",
+      "category": "Visual Studio",
+      "name": "Компілятор MSVC",
+      "dynamic": "msvc",
+      "risk": "unused",
+      "action": "vsInstaller",
+      "description": "Версія компілятора C++ (VC\\Tools\\MSVC). Потрібна проєктам з відповідним PlatformToolset.",
+      "hint": "Видаляти через Visual Studio Installer > Окремі компоненти."
+    },
+    {
+      "id": "vs2015-toolset",
+      "category": "Visual Studio",
+      "name": "Тулсет v140 (Visual Studio 2015)",
+      "paths": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio 14.0"
+      ],
+      "risk": "unused",
+      "action": "vsInstaller",
+      "type": "dir",
+      "tokens": [
+        "toolset:v140",
+        "toolset:v140_xp"
+      ],
+      "description": "Компілятор VS 2015 (v140). Ставиться компонентом 'MSVC v140' у VS 2019/2022, у VS 2026 його немає.",
+      "hint": "Видаляти через Visual Studio Installer (компонент MSVC v140) у всіх VS, де він вибраний."
+    },
+    {
+      "id": "vs-component-cache",
+      "category": "Visual Studio",
+      "name": "Кеш компонентів VS (MEF)",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\VisualStudio\\*\\ComponentModelCache"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Кеш MEF. Visual Studio перебудує його при наступному запуску.",
+      "hint": "Закрити Visual Studio перед очищенням."
+    },
+    {
+      "id": "vs-telemetry",
+      "category": "Visual Studio",
+      "name": "Телеметрія і логи VS",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\VSApplicationInsights",
+        "%LOCALAPPDATA%\\Temp\\VSFeedbackIntelliCodeLogs",
+        "%LOCALAPPDATA%\\Microsoft\\VSCommon\\*\\SQM"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Телеметрія та логи Visual Studio."
+    },
+    {
+      "id": "windows-sdk",
+      "category": "Windows SDK",
+      "name": "Windows SDK",
+      "paths": [
+        "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\*"
+      ],
+      "risk": "unused",
+      "action": "appsSettings",
+      "type": "dir",
+      "tokenTemplate": "sdk:{name}",
+      "description": "Заголовки однієї версії Windows SDK (бібліотеки лежать поруч у Lib).",
+      "hint": "Видаляти через 'Програми та компоненти' або Visual Studio Installer."
+    },
+    {
+      "id": "windows-sdk-81",
+      "category": "Windows SDK",
+      "name": "Windows SDK 8.1",
+      "paths": [
+        "C:\\Program Files (x86)\\Windows Kits\\8.1"
+      ],
+      "risk": "unused",
+      "action": "appsSettings",
+      "type": "dir",
+      "tokens": [
+        "sdk:8.1"
+      ],
+      "description": "Windows 8.1 SDK. Встановлений окремо від Visual Studio. VS 2022/2026 його не пропонують, повторно ставиться лише з архіву SDK."
+    },
+    {
+      "id": "vscode-cpptools",
+      "category": "VS Code",
+      "name": "Кеш IntelliSense VS Code (C/C++)",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\vscode-cpptools"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Бази IntelliSense і precompiled headers розширення C/C++. Перебудовуються при відкритті проєкту.",
+      "hint": "Можна перенести на D налаштуванням C_Cpp.intelliSenseCachePath."
+    },
+    {
+      "id": "vscode-cache",
+      "category": "VS Code",
+      "name": "Кеші VS Code",
+      "paths": [
+        "%APPDATA%\\Code\\Cache",
+        "%APPDATA%\\Code\\CachedData",
+        "%APPDATA%\\Code\\CachedExtensionVSIXs",
+        "%APPDATA%\\Code\\Code Cache",
+        "%APPDATA%\\Code\\GPUCache",
+        "%APPDATA%\\Code\\logs"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "each": false,
+      "description": "Кеш браузерного рушія і логи VS Code.",
+      "hint": "Закрити VS Code перед очищенням."
+    },
+    {
+      "id": "vscode-workspace-storage",
+      "category": "VS Code",
+      "name": "Стан робочих папок VS Code",
+      "paths": [
+        "%APPDATA%\\Code\\User\\workspaceStorage"
+      ],
+      "risk": "unused",
+      "action": "contents",
+      "type": "dir",
+      "description": "Історія, стан розширень і кеші для кожної колись відкритої папки. Для старих папок не потрібен."
+    },
+    {
+      "id": "npm-cache",
+      "category": "Кеш пакетів",
+      "name": "Кеш npm",
+      "paths": [
+        "%LOCALAPPDATA%\\npm-cache",
+        "%APPDATA%\\npm-cache"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Скачані пакети npm.",
+      "hint": "npm cache clean --force"
+    },
+    {
+      "id": "pip-cache",
+      "category": "Кеш пакетів",
+      "name": "Кеш pip",
+      "paths": [
+        "%LOCALAPPDATA%\\pip\\Cache"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Скачані пакети Python.",
+      "hint": "pip cache purge"
+    },
+    {
+      "id": "uv-cache",
+      "category": "Кеш пакетів",
+      "name": "Кеш uv",
+      "paths": [
+        "%LOCALAPPDATA%\\uv\\cache"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Кеш менеджера пакетів uv.",
+      "hint": "uv cache clean"
+    },
+    {
+      "id": "nuget-cache",
+      "category": "Кеш пакетів",
+      "name": "Кеш NuGet",
+      "paths": [
+        "%USERPROFILE%\\.nuget\\packages",
+        "%LOCALAPPDATA%\\NuGet\\v3-cache",
+        "%LOCALAPPDATA%\\NuGet\\plugins-cache"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Скачані пакети NuGet.",
+      "hint": "dotnet nuget locals all --clear"
+    },
+    {
+      "id": "cargo-registry",
+      "category": "Кеш пакетів",
+      "name": "Реєстр crates (Rust)",
+      "paths": [
+        "%USERPROFILE%\\.cargo\\registry"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Скачані crates. Cargo скачає їх знову при збірці."
+    },
+    {
+      "id": "vcpkg-user-cache",
+      "category": "vcpkg",
+      "name": "Бінарний кеш vcpkg",
+      "paths": [
+        "%LOCALAPPDATA%\\vcpkg\\archives"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Зібрані пакети vcpkg. Без кешу vcpkg збиратиме бібліотеки заново (довго).",
+      "hint": "Можна перенести на D змінною VCPKG_DEFAULT_BINARY_CACHE."
+    },
+    {
+      "id": "vcpkg-user-downloads",
+      "category": "vcpkg",
+      "name": "Завантаження vcpkg (інструменти)",
+      "paths": [
+        "%LOCALAPPDATA%\\vcpkg\\downloads"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Скачані джерела та інструменти vcpkg (ninja, cmake тощо). Проєкти можуть посилатися на інструменти звідси."
+    },
+    {
+      "id": "vcpkg-classic-temp",
+      "category": "vcpkg",
+      "name": "Тимчасові папки vcpkg",
+      "paths": [
+        "C:\\vcpkg\\buildtrees",
+        "C:\\vcpkg\\downloads",
+        "C:\\vcpkg\\packages"
+      ],
+      "risk": "packageCache",
+      "action": "contents",
+      "type": "dir",
+      "description": "Проміжні файли збірки vcpkg. Не потрібні після встановлення пакетів."
+    },
+    {
+      "id": "vcpkg-classic",
+      "category": "vcpkg",
+      "name": "vcpkg (C:\\vcpkg)",
+      "paths": [
+        "C:\\vcpkg"
+      ],
+      "risk": "unused",
+      "action": "delete",
+      "type": "dir",
+      "exclude": [
+        "buildtrees",
+        "downloads",
+        "packages"
+      ],
+      "description": "Глобальний vcpkg. Потрібен проєктам, у яких CMAKE_TOOLCHAIN_FILE вказує сюди."
+    },
+    {
+      "id": "qt-version",
+      "category": "Qt",
+      "name": "Qt",
+      "paths": [
+        "C:\\Qt\\*.*.*"
+      ],
+      "risk": "unused",
+      "action": "qtMaintenance",
+      "type": "dir",
+      "description": "Одна версія Qt (усі набори компілятора).",
+      "hint": "Видаляти через Qt Maintenance Tool."
+    },
+    {
+      "id": "qt-tools",
+      "category": "Qt",
+      "name": "Інструменти Qt",
+      "paths": [
+        "C:\\Qt\\Tools\\*"
+      ],
+      "risk": "unused",
+      "action": "qtMaintenance",
+      "type": "dir",
+      "description": "Qt Creator, MinGW та інші інструменти з Qt Maintenance Tool.",
+      "hint": "Видаляти через Qt Maintenance Tool."
+    },
+    {
+      "id": "qt-docs",
+      "category": "Qt",
+      "name": "Документація і приклади Qt",
+      "paths": [
+        "C:\\Qt\\Docs",
+        "C:\\Qt\\Examples"
+      ],
+      "risk": "packageCache",
+      "action": "delete",
+      "type": "dir",
+      "description": "Офлайн документація і приклади. Є онлайн.",
+      "hint": "Видаляти через Qt Maintenance Tool."
+    },
+    {
+      "id": "stm32-fw",
+      "category": "STM32",
+      "name": "STM32 firmware",
+      "paths": [
+        "%USERPROFILE%\\STM32Cube\\Repository\\STM32Cube_FW_*"
+      ],
+      "risk": "unused",
+      "action": "delete",
+      "type": "dir",
+      "tokenTemplate": "stm32fw:{name}",
+      "description": "Пакет прошивки STM32Cube (HAL, драйвери, приклади). Потрібен проєктам, у .ioc яких вказана ця версія.",
+      "hint": "Видаляти через STM32CubeMX > Help > Manage embedded software packages."
+    },
+    {
+      "id": "stm32-zips",
+      "category": "STM32",
+      "name": "Скачані архіви STM32 firmware",
+      "paths": [
+        "%USERPROFILE%\\STM32Cube\\Repository\\*.zip"
+      ],
+      "risk": "packageCache",
+      "action": "delete",
+      "type": "file",
+      "each": false,
+      "description": "Архіви, з яких розпаковано пакети прошивки. Після розпакування не потрібні."
+    },
+    {
+      "id": "stm32cubeide",
+      "category": "STM32",
+      "name": "STM32CubeIDE",
+      "paths": [
+        "C:\\ST\\STM32CubeIDE_*"
+      ],
+      "risk": "unused",
+      "action": "appsSettings",
+      "type": "dir",
+      "tokens": [
+        "ide:stm32cubeide"
+      ],
+      "description": "IDE для STM32. Потрібна проєктам з .cproject STM32CubeIDE."
+    },
+    {
+      "id": "stm32-tools",
+      "category": "STM32",
+      "name": "Інструменти ST",
+      "paths": [
+        "C:\\ST\\*"
+      ],
+      "risk": "unused",
+      "action": "appsSettings",
+      "type": "dir",
+      "description": "STM32CubeIDE / STM32CubeCLT. Потрібні, якщо проєкти збираються ними."
+    },
+    {
+      "id": "stm32cubeide-jxbrowser",
+      "category": "STM32",
+      "name": "Вбудований браузер STM32CubeIDE",
+      "paths": [
+        "%USERPROFILE%\\.stm32cubeide\\.jxbrowser-*"
+      ],
+      "risk": "safe",
+      "action": "delete",
+      "type": "dir",
+      "keepNewest": true,
+      "description": "Chromium для вбудованих сторінок CubeIDE. Старі версії лишаються після оновлень IDE."
+    },
+    {
+      "id": "stm32cubemx-cache",
+      "category": "STM32",
+      "name": "Дані STM32CubeMX",
+      "paths": [
+        "%USERPROFILE%\\.stm32cubemx"
+      ],
+      "risk": "unused",
+      "action": "contents",
+      "type": "dir",
+      "description": "Бази плат і плагіни CubeMX. Частина скачується знову."
+    },
+    {
+      "id": "mchp-packs",
+      "category": "Microchip",
+      "name": "Microchip pack",
+      "paths": [
+        "%USERPROFILE%\\.mchp_packs\\Microchip\\*\\*"
+      ],
+      "risk": "unused",
+      "action": "delete",
+      "type": "dir",
+      "tokenTemplate": "mchppack:{parent}:{name}",
+      "description": "Одна версія Device Family Pack / Tool Pack Microchip. Проєкти MPLAB вказують версію в nbproject\\configurations.xml. Найновіша версія кожного пака лишається для самого MPLAB X.",
+      "hint": "Видаляти через MPLAB X > Tools > Packs.",
+      "nameTemplate": "{parent} {name}",
+      "keepNewest": true
+    },
+    {
+      "id": "mplabx",
+      "category": "Microchip",
+      "name": "MPLAB X IDE",
+      "paths": [
+        "C:\\Program Files\\Microchip\\MPLABX\\*"
+      ],
+      "risk": "unused",
+      "action": "appsSettings",
+      "type": "dir",
+      "keepNewest": true,
+      "description": "Версія MPLAB X IDE."
+    },
+    {
+      "id": "microchip-xc",
+      "category": "Microchip",
+      "name": "Компілятор Microchip",
+      "paths": [
+        "C:\\Program Files\\Microchip\\xc8\\*",
+        "C:\\Program Files\\Microchip\\xc16\\*",
+        "C:\\Program Files\\Microchip\\xc32\\*"
+      ],
+      "risk": "unused",
+      "action": "appsSettings",
+      "type": "dir",
+      "description": "Версія компілятора XC. Потрібна проєктам, у яких languageToolchainDir вказує сюди."
+    },
+    {
+      "id": "arduino-staging",
+      "category": "Arduino / PlatformIO",
+      "name": "Скачані архіви Arduino",
+      "paths": [
+        "%LOCALAPPDATA%\\Arduino15\\staging"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Архіви плат і бібліотек, які вже розпаковані."
+    },
+    {
+      "id": "arduino-packages",
+      "category": "Arduino / PlatformIO",
+      "name": "Пакети плат Arduino",
+      "paths": [
+        "%LOCALAPPDATA%\\Arduino15\\packages\\*"
+      ],
+      "risk": "packageCache",
+      "action": "delete",
+      "type": "dir",
+      "description": "Ядра та тулчейни плат Arduino IDE. Ставляться знову через Boards Manager."
+    },
+    {
+      "id": "platformio-cache",
+      "category": "Arduino / PlatformIO",
+      "name": "Кеш PlatformIO",
+      "paths": [
+        "%USERPROFILE%\\.platformio\\.cache"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Кеш завантажень PlatformIO."
+    },
+    {
+      "id": "platformio-platforms",
+      "category": "Arduino / PlatformIO",
+      "name": "Платформа PlatformIO",
+      "paths": [
+        "%USERPROFILE%\\.platformio\\platforms\\*"
+      ],
+      "risk": "packageCache",
+      "action": "delete",
+      "type": "dir",
+      "tokenTemplate": "pio:{bareName}",
+      "description": "Платформа PlatformIO. Проєкти вказують її в platformio.ini."
+    },
+    {
+      "id": "platformio-packages",
+      "category": "Arduino / PlatformIO",
+      "name": "Пакет PlatformIO",
+      "paths": [
+        "%USERPROFILE%\\.platformio\\packages\\*"
+      ],
+      "risk": "packageCache",
+      "action": "delete",
+      "type": "dir",
+      "description": "Тулчейн або фреймворк PlatformIO. Скачається знову при збірці проєкту, якому він потрібен."
+    },
+    {
+      "id": "espressif-dist",
+      "category": "Arduino / PlatformIO",
+      "name": "Скачані архіви ESP-IDF",
+      "paths": [
+        "%USERPROFILE%\\.espressif\\dist"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "description": "Архіви інструментів ESP-IDF, які вже розпаковані."
+    },
+    {
+      "id": "espressif-tools",
+      "category": "Arduino / PlatformIO",
+      "name": "Інструменти ESP-IDF",
+      "paths": [
+        "%USERPROFILE%\\.espressif\\tools\\*"
+      ],
+      "risk": "unused",
+      "action": "delete",
+      "type": "dir",
+      "description": "Тулчейни ESP-IDF."
+    },
+    {
+      "id": "docker-wsl",
+      "category": "Docker / WSL",
+      "name": "Диск Docker Desktop",
+      "paths": [
+        "%LOCALAPPDATA%\\Docker\\wsl"
+      ],
+      "risk": "unused",
+      "action": "manual",
+      "type": "dir",
+      "description": "Віртуальний диск Docker Desktop (образи, контейнери, кеш збірки).",
+      "hint": "docker system prune / docker builder prune; або перенести: Docker Desktop > Settings > Resources > Disk image location.",
+      "owner": "Docker Desktop"
+    },
+    {
+      "id": "claude-vm",
+      "category": "Claude",
+      "name": "Образ VM Claude Desktop",
+      "paths": [
+        "%LOCALAPPDATA%\\Claude-Data\\*\\vm_bundles"
+      ],
+      "risk": "unused",
+      "action": "delete",
+      "type": "dir",
+      "description": "Образ віртуальної машини Claude Desktop. Скачається знову, якщо знадобиться.",
+      "hint": "Закрити Claude Desktop перед очищенням.",
+      "owner": "Claude Desktop (режим VM)"
+    },
+    {
+      "id": "claude-code-history",
+      "category": "Claude",
+      "name": "Історія сесій Claude Code",
+      "paths": [
+        "%USERPROFILE%\\.claude\\projects"
+      ],
+      "risk": "unused",
+      "action": "manual",
+      "type": "dir",
+      "description": "Журнали розмов Claude Code для кожного проєкту. Видалення = втрата історії і можливості продовжити старі сесії.",
+      "hint": "Краще налаштувати cleanupPeriodDays у ~/.claude/settings.json.",
+      "owner": "історія Claude Code"
+    },
+    {
+      "id": "claude-cache",
+      "category": "Claude",
+      "name": "Кеш Claude Desktop",
+      "paths": [
+        "%APPDATA%\\Claude\\Cache",
+        "%APPDATA%\\Claude\\Code Cache",
+        "%APPDATA%\\Claude\\GPUCache"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "each": false,
+      "description": "Кеш браузерного рушія Claude Desktop."
+    },
+    {
+      "id": "browser-cache",
+      "category": "Браузери",
+      "name": "Кеш браузерів",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Cache",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Code Cache",
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Cache",
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Code Cache"
+      ],
+      "risk": "safe",
+      "action": "contents",
+      "type": "dir",
+      "each": false,
+      "description": "Кеш сторінок Edge і Chrome. Паролі, історія і вкладки не зачіпаються.",
+      "hint": "Закрити браузер перед очищенням."
+    },
+    {
+      "id": "bcgsoft",
+      "category": "Бібліотеки",
+      "name": "BCGControlBar Pro",
+      "paths": [
+        "C:\\Program Files (x86)\\BCGSoft\\*"
+      ],
+      "risk": "unused",
+      "action": "appsSettings",
+      "type": "dir",
+      "description": "Бібліотека інтерфейсу для MFC. Потрібна проєктам, які її підключають.",
+      "tokens": [
+        "include:bcgcbproinc.h"
+      ]
+    },
+    {
+      "id": "user-downloads",
+      "category": "Особисті файли",
+      "name": "Завантаження",
+      "paths": [
+        "%USERPROFILE%\\Downloads"
+      ],
+      "risk": "unused",
+      "action": "manual",
+      "type": "dir",
+      "description": "Твої завантаження (інсталятори, ISO, архіви). Переглянь або перенеси на зовнішній SSD.",
+      "owner": "твої файли"
+    },
+    {
+      "id": "icloud-photos",
+      "category": "Особисті файли",
+      "name": "Фото iCloud",
+      "paths": [
+        "%USERPROFILE%\\iCloudPhotos"
+      ],
+      "risk": "forbidden",
+      "action": "manual",
+      "type": "dir",
+      "description": "Фото з iCloud. Не видаляти: перенести папку на D у налаштуваннях iCloud.",
+      "owner": "iCloud"
+    },
+    {
+      "id": "viber-downloads",
+      "category": "Особисті файли",
+      "name": "Завантаження Viber",
+      "paths": [
+        "%USERPROFILE%\\Documents\\ViberDownloads"
+      ],
+      "risk": "unused",
+      "action": "manual",
+      "type": "dir",
+      "description": "Файли, отримані у Viber. Переглянь або перенеси.",
+      "owner": "твої файли"
+    }
+  ]
+}
