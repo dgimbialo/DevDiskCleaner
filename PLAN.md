@@ -216,6 +216,16 @@ DevDiskCleaner/
   (Пізніше можна читати MFT напряму, як WizTree, але для старту не потрібно.)
 - Адмін-дії: GUI працює як звичайний користувач; для системних дій запускає себе з `runas` з конкретною командою.
 
+### Збірка, іконка, інсталятор
+
+- `.\build.ps1`: Release у `build\gui\Release` (DevDiskCleaner.exe, DevDiskCleanerCli.exe, rules.json).
+- `.\installer\build_installer.ps1`: збирає Release і робить `dist\DevDiskCleaner-<версія>-setup.exe`
+  (Inno Setup 6.3+, скрипт `installer\DevDiskCleaner.iss`; `-NoBuild` лише пакує). Версія береться з
+  `project(... VERSION ...)` у CMakeLists.txt. Інсталятор пропонує "лише для мене" (`%LOCALAPPDATA%\Programs`,
+  без прав адміністратора) або "для всіх" (Program Files); ярлик у меню Пуск, за бажанням на робочому столі.
+  Під час видалення питає, чи прибрати також `%LOCALAPPDATA%\DevDiskCleaner` (за замовчуванням "Ні").
+- Іконка: `tools\make_icon.ps1` малює `gui\res\DevDiskCleaner.ico` (16...256 px) і прев'ю PNG.
+
 ### Інтерфейс (простий MFC діалог)
 
 ```

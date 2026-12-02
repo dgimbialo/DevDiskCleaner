@@ -1,5 +1,8 @@
 #pragma once
 
+// The lowest icon ID: Explorer, the taskbar and the installer shortcuts take this one.
+#define IDI_APP         100
+
 #define IDD_MAIN        101
 
 #define IDC_SCAN        1001

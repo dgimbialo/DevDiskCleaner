@@ -147,6 +147,15 @@ int CMainDlg::S(int px) const {
 BOOL CMainDlg::OnInitDialog() {
     CDialogEx::OnInitDialog();
 
+    // Window and taskbar icon, in the sizes this screen uses (kept for the life of the process).
+    HINSTANCE res = AfxGetResourceHandle();
+    static HICON bigIcon = static_cast<HICON>(LoadImageW(res, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
+        GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    static HICON smallIcon = static_cast<HICON>(LoadImageW(res, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+    SetIcon(bigIcon, TRUE);
+    SetIcon(smallIcon, FALSE);
+
     SetWindowText(L"DevDiskCleaner 0.2: чистильник диска C для розробника");
     SetDlgItemText(IDC_SCAN, L"Scan");
     SetDlgItemText(IDC_STOP, L"Стоп");
