@@ -260,6 +260,12 @@ std::wstring WhyProtected(const std::wstring& path, const std::vector<std::wstri
             if (PathIsUnder(n, win + a)) ok = true;
         if (!ok) return L"системна папка Windows";
     }
+    // The Visual Studio Installer package cache also holds the packages of extensions installed as VS
+    // components; Microsoft's catalog does not have them, and without them VS can be neither updated nor
+    // modified. Only the installer itself may thin this folder out.
+    std::wstring vsCache = EnvPath(L"%ProgramData%\\Microsoft\\VisualStudio\\Packages");
+    if (!vsCache.empty() && (PathIsUnder(n, vsCache) || PathIsUnder(vsCache, n)))
+        return L"кеш інсталятора Visual Studio (лише через Visual Studio Installer)";
     for (const auto& root : protectedRoots) {
         std::wstring r = NormalizePath(root);
         if (!r.empty() && (PathIsUnder(n, r) || PathIsUnder(r, n))) return L"тут лежать проєкти (" + root + L")";

@@ -191,12 +191,12 @@
         "_instances",
         "_bootstrapper"
       ],
-      "risk": "safe",
-      "action": "contents",
+      "risk": "unused",
+      "action": "vsInstaller",
       "type": "dir",
       "admin": true,
-      "description": "Скачані пакети інсталятора VS. Потрібні лише для змін і виправлення VS без Інтернету.",
-      "hint": "Visual Studio Installer > Змінити > Розташування встановлення > зняти 'Зберігати кеш завантаження після встановлення'. Папку _Instances не чіпати.",
+      "description": "Скачані пакети інсталятора VS. Більшість скачається знову, але тут же лежать пакети розширень, встановлених як компоненти VS (Installer Projects, WDK, IncrediBuild, ML.NET Model Builder, BCGSoft, Visual Micro...). Їх немає в каталозі Microsoft: без них VS Installer не може ні оновити, ні змінити VS (помилка 'The dependent package ... cannot be found'). Тому програма цю папку сама не чистить.",
+      "hint": "Лише через Visual Studio Installer: Змінити > Розташування встановлення > зняти 'Зберігати кеш завантаження після встановлення'. Вручну папку не чистити.",
       "owner": "інсталятор VS (лише для змін без Інтернету)"
     },
     {
